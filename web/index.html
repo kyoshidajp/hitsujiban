@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hitsujiban</title>
+<link rel="icon" id="favicon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- 状態ごとの羊。体の毛は薄く、顔・脚・右上の記号を濃く描き、小さくても記号で状態を見分けられるようにする -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="sheep-stand">
+      <g fill="currentColor" style="opacity:var(--wool)"><circle cx="9" cy="8" r="3.2"/><circle cx="12.4" cy="7.8" r="3"/><circle cx="11.2" cy="10.2" r="3"/><circle cx="7.6" cy="10.4" r="2.6"/></g>
+      <ellipse cx="4.6" cy="7.6" rx="2.1" ry="2.5" fill="currentColor"/>
+    </g>
+    <symbol id="st-wait" viewBox="0 0 20 16">
+      <use href="#sheep-stand"/>
+      <path d="M8 12.6v2.6M12.4 12.6v2.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M17.4 .9v3.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="17.4" cy="6.6" r="1" fill="currentColor"/>
+    </symbol>
+    <symbol id="st-done" viewBox="0 0 20 16">
+      <use href="#sheep-stand"/>
+      <path d="M8 12.6v2.6M12.4 12.6v2.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M14.6 3.4l1.7 1.7 3-3.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="st-work" viewBox="0 0 20 16">
+      <use href="#sheep-stand"/>
+      <path d="M8 12.6l-1.4 2.6M9 12.6l1.2 2.6M12.4 12.6l-1.2 2.6M13.2 12.6l1.4 2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="M16.2 2.4h3M17.2 5h2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="st-idle" viewBox="0 0 20 16">
+      <g transform="translate(0 2.4)"><use href="#sheep-stand"/></g>
+      <path d="M14.8 1.4h3.4l-3.4 3.6h3.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="st-unk" viewBox="0 0 20 16">
+      <use href="#sheep-stand"/>
+      <path d="M8 12.6v2.6M12.4 12.6v2.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M15.6 2.4a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.8.7-.8 1.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="17.4" cy="7.2" r=".9" fill="currentColor"/>
+    </symbol>
+    <!-- workspace（牧草地）を表す牧場の柵。先のとがった杭 2 本と横木 2 本 -->
+    <symbol id="ws-fence" viewBox="0 0 20 16">
+      <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 14.5V4l1-1.4L6 4v10.5M14 14.5V4l1-1.4L16 4v10.5"/>
+        <path d="M1.5 6.8h17M1.5 11h17"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+<header>
+  <h1>
+    <!-- 羊飼いの杖。上が曲がった 1 本の線 -->
+    <svg class="logo" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+      <path d="M9 21.5V8.5a4.5 4.5 0 0 1 9 0v1.8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+    </svg>hitsujiban
+  </h1>
+  <span class="upd" id="upd">herdr から情報を取得しています…</span>
+  <div class="tools">
+    <div class="filters" role="group" aria-label="状態で絞り込む" id="filters"></div>
+    <button type="button" class="reset" id="reset" hidden>すべて表示</button>
+    <button type="button" id="notify" class="bell" aria-pressed="false" aria-label="返事待ちと完了を通知する" title="返事待ちと完了を通知する">
+      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+        <path d="M5 8.5a5 5 0 0 1 10 0v3.5l1.5 2.5h-13L5 12z"/><path d="M8.2 16.5a2 2 0 0 0 3.6 0" stroke-linecap="round"/>
+        <line class="slash" x1="3" y1="3" x2="17" y2="17" stroke-linecap="round"/>
+      </svg>
+    </button>
+    <div class="seg seg-text" role="group" aria-label="並び順">
+      <button type="button" data-sort="herdr" aria-pressed="true">herdr の順</button>
+      <button type="button" data-sort="urgent" aria-pressed="false">急ぐ順</button>
+    </div>
+    <div class="seg" role="group" aria-label="表示の切り替え">
+      <button type="button" data-view="card" aria-pressed="true" aria-label="カード表示" title="カード表示">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+          <rect x="2.5" y="2.5" width="6" height="6" rx="1.2"/><rect x="11.5" y="2.5" width="6" height="6" rx="1.2"/>
+          <rect x="2.5" y="11.5" width="6" height="6" rx="1.2"/><rect x="11.5" y="11.5" width="6" height="6" rx="1.2"/>
+        </svg>
+      </button>
+      <button type="button" data-view="list" aria-pressed="false" aria-label="一覧表示" title="一覧表示">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <circle cx="3.5" cy="5" r=".9" fill="currentColor" stroke="none"/><line x1="7" y1="5" x2="17.5" y2="5"/>
+          <circle cx="3.5" cy="10" r=".9" fill="currentColor" stroke="none"/><line x1="7" y1="10" x2="17.5" y2="10"/>
+          <circle cx="3.5" cy="15" r=".9" fill="currentColor" stroke="none"/><line x1="7" y1="15" x2="17.5" y2="15"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div id="card" class="board"></div>
+<div id="list" class="listwrap" hidden></div>
+<div id="none" class="empty" hidden>選んだ状態のセッションはありません</div>
+
+<script src="app.js"></script>
+</body>
+</html>
