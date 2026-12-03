@@ -9,22 +9,6 @@ hitsujiban（羊番）は、[herdr](https://herdr.dev/) で動かしている Cl
 
 ## インストール
 
-リポジトリは private です。
-Go のモジュールプロキシとチェックサムデータベースを通さずに GitHub から直接取得するよう、`GOPRIVATE` を設定します。
-
-```sh
-go env -w GOPRIVATE=github.com/kyoshidajp/hitsujiban
-```
-
-go コマンドは git でリポジトリを取得するため、git が GitHub の認証情報を使えるようにしておきます。
-gh CLI でログインしていれば、次のコマンドで設定できます。
-
-```sh
-gh auth setup-git
-```
-
-設定が済んだら、インストールします。
-
 ```sh
 go install github.com/kyoshidajp/hitsujiban@latest
 ```
