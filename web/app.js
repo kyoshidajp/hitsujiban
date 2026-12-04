@@ -29,6 +29,8 @@ let updatedAt = null;   // Date
 let status = "loading"; // loading | ok | error | stale（サーバーは応答したが herdr から読めない）
 let herdrError = "";    // stale のときの理由
 let notice = "";        // 一時的な知らせ
+// 終了したペイン ID。herdr の次の読み取りで消えるまで、画面から先に外しておく
+const ended = new Set();
 
 function elapsed(iso) {
   if (!iso) return {el: "", ms: 0};
@@ -48,9 +50,12 @@ function promptTime(iso) {
 }
 
 function toView(body) {
+  // 一覧から消えたペインは、もう外しておく必要がない
+  const alive = new Set(body.workspaces.flatMap(w => w.sessions.map(x => x.pane_id)));
+  ended.forEach(id => { if (!alive.has(id)) ended.delete(id); });
   return body.workspaces.map(w => ({
     ws: w.name,
-    s: w.sessions.map(x => {
+    s: w.sessions.filter(x => !ended.has(x.pane_id)).map(x => {
       const {el, ms} = elapsed(x.last_activity);
       return {
         id: x.pane_id, st: x.status, el, ms, late: (x.status === "wait" || x.status === "done") && ms > LATE_MS,
@@ -73,6 +78,7 @@ const pendingText = x => PENDING[x.ss] || PENDING.pending;
 const sumHtml = x => x.sum ? esc(x.sum) : `<span class="pending">${pendingText(x)[0]}</span>`;
 const nowHtml = x => x.now ? esc(x.now) : `<span class="pending">${pendingText(x)[1]}</span>`;
 const prHtml = x => x.pr ? `<a class="pr" href="${esc(x.pr.url)}" target="_blank" rel="noopener">${esc(x.pr.label)}</a>` : "";
+const endHtml = x => `<button type="button" class="end" data-end="${esc(x.id)}" aria-label="セッションを終了" title="セッションを終了"><svg width="16" height="16" aria-hidden="true"><use href="#i-x"/></svg></button>`;
 const timeHtml = x => x.t ? `<time>${esc(x.t)}</time>` : "";
 
 function counts() {
@@ -99,6 +105,7 @@ function patch(el, html) {
   if (a && el.contains(a)) {
     if (a.dataset.go !== undefined) key = `[data-go="${CSS.escape(a.dataset.go)}"]`;
     else if (a.dataset.st !== undefined) key = `[data-st="${CSS.escape(a.dataset.st)}"]`;
+    else if (a.dataset.end !== undefined) key = `[data-end="${CSS.escape(a.dataset.end)}"]`;
   }
   el.innerHTML = html;
   rendered.set(el, html);
@@ -208,6 +215,7 @@ function render() {
     <section class="col"><h2 class="bal"><span>${fence}${esc(g.ws)}</span> <span class="n">${g.s.length}</span></h2>
     ${g.s.map(x => `
       <div class="card is-${x.st}" data-go="${esc(x.id)}" tabindex="0">
+        ${endHtml(x)}
         ${badge(x)}
         <div class="sum bal">${sumHtml(x)}</div>
         <div class="now"><span class="lbl">最新の状況</span>${nowHtml(x)}</div>
@@ -219,10 +227,10 @@ function render() {
 
   patch(document.getElementById("list"), shown ? `
     <table>
-      <thead><tr><th>状態</th><th>見出し</th><th>最新の状況</th><th>最新のプロンプト</th><th>PR</th></tr></thead>
+      <thead><tr><th>状態</th><th>見出し</th><th>最新の状況</th><th>最新のプロンプト</th><th>PR</th><th aria-label="終了"></th></tr></thead>
       <tbody>
       ${groups.map(g => `
-        <tr class="ws"><th colspan="5">${fence}${esc(g.ws)} <span class="n">${g.s.length}</span></th></tr>
+        <tr class="ws"><th colspan="6">${fence}${esc(g.ws)} <span class="n">${g.s.length}</span></th></tr>
         ${g.s.map(x => `
           <tr class="row is-${x.st}" data-go="${esc(x.id)}" tabindex="0">
             <td class="st">${badge(x)}</td>
@@ -230,6 +238,7 @@ function render() {
             <td class="nowc" title="${esc(x.now || "")}"><span class="two">${nowHtml(x)}</span></td>
             <td class="prompt" title="${esc(x.p || "")}"><span class="one">${timeHtml(x)}${esc(x.p || "")}</span></td>
             <td class="pr">${prHtml(x)}</td>
+            <td class="act">${endHtml(x)}</td>
           </tr>`).join("")}`).join("")}
       </tbody>
     </table>` : "");
@@ -273,7 +282,42 @@ async function focusPane(id) {
   }
 }
 
+// セッションの終了。確認ダイアログを開いた時点のセッションを覚えておき、「終了する」で herdr のペインを閉じる。
+const endDialog = document.getElementById("end");
+let endTarget = null; // {id, sum, st}
+function askEnd(id) {
+  const x = data.flatMap(g => g.s).find(s => s.id === id);
+  if (!x) return;
+  endTarget = {id: x.id, sum: x.sum, st: x.st};
+  document.getElementById("end-target").innerHTML = `${badge(x)}${sumHtml(x)}`;
+  document.getElementById("end-warn").hidden = x.st !== "work";
+  document.getElementById("end-ok").disabled = false;
+  endDialog.showModal();
+}
+async function endSession() {
+  const t = endTarget;
+  if (!t) return;
+  const ok = document.getElementById("end-ok");
+  ok.disabled = true;
+  try {
+    const res = await fetch(`/api/sessions/${encodeURIComponent(t.id)}/close`, {method: "POST"});
+    if (!res.ok) throw new Error(String(res.status));
+    ended.add(t.id);
+    data = data.map(g => ({ws: g.ws, s: g.s.filter(x => x.id !== t.id)}));
+    endDialog.close();
+    showNotice(t.sum ? `「${t.sum}」を終了しました` : "セッションを終了しました");
+  } catch (_) {
+    endDialog.close();
+    showNotice("セッションを終了できませんでした");
+  }
+}
+document.getElementById("end-cancel").addEventListener("click", () => endDialog.close());
+document.getElementById("end-ok").addEventListener("click", endSession);
+endDialog.addEventListener("close", () => { endTarget = null; });
+
 document.addEventListener("click", e => {
+  const eb = e.target.closest("[data-end]");
+  if (eb) { askEnd(eb.dataset.end); return; } // カードの中にあるが、ペインには移動しない
   const chip = e.target.closest(".chip");
   if (chip) {
     const st = chip.dataset.st;

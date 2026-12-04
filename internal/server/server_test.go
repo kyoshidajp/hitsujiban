@@ -61,7 +61,7 @@ func do(h http.Handler, method, path, host, origin string) *httptest.ResponseRec
 }
 
 func TestSessionsJSON(t *testing.T) {
-	h := New(sampleSource(), (&focusRecorder{}).focus, port)
+	h := New(sampleSource(), (&focusRecorder{}).focus, (&focusRecorder{}).focus, port)
 	rec := do(h, "GET", "/api/sessions", "127.0.0.1:7465", "")
 	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
 		t.Fatalf("code=%d type=%q", rec.Code, rec.Header().Get("Content-Type"))
@@ -102,7 +102,7 @@ func TestSessionsJSON(t *testing.T) {
 }
 
 func TestSessionsBeforeFirstPoll(t *testing.T) {
-	h := New(&fakeSource{}, (&focusRecorder{}).focus, port)
+	h := New(&fakeSource{}, (&focusRecorder{}).focus, (&focusRecorder{}).focus, port)
 	rec := do(h, "GET", "/api/sessions", "localhost:7465", "")
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"updated_at":null`) || !strings.Contains(rec.Body.String(), `"workspaces":[]`) {
 		t.Fatalf("code=%d body=%s", rec.Code, rec.Body)
@@ -111,7 +111,7 @@ func TestSessionsBeforeFirstPoll(t *testing.T) {
 
 func TestSessionsHerdrError(t *testing.T) {
 	src := sampleSource()
-	h := New(src, (&focusRecorder{}).focus, port)
+	h := New(src, (&focusRecorder{}).focus, (&focusRecorder{}).focus, port)
 	if rec := do(h, "GET", "/api/sessions", "localhost:7465", ""); !strings.Contains(rec.Body.String(), `"herdr_error":null`) {
 		t.Fatalf("読めているのに herdr_error がある: %s", rec.Body)
 	}
@@ -124,7 +124,7 @@ func TestSessionsHerdrError(t *testing.T) {
 
 func TestFocus(t *testing.T) {
 	r := &focusRecorder{}
-	h := New(sampleSource(), r.focus, port)
+	h := New(sampleSource(), r.focus, (&focusRecorder{}).focus, port)
 	rec := do(h, "POST", "/api/sessions/w2P:p1/focus", "127.0.0.1:7465", "http://127.0.0.1:7465")
 	if rec.Code != http.StatusNoContent || len(r.called) != 1 || r.called[0] != "w2P:p1" {
 		t.Fatalf("code=%d called=%v", rec.Code, r.called)
@@ -133,7 +133,7 @@ func TestFocus(t *testing.T) {
 
 func TestFocusUnknownPane(t *testing.T) {
 	r := &focusRecorder{}
-	h := New(sampleSource(), r.focus, port)
+	h := New(sampleSource(), r.focus, (&focusRecorder{}).focus, port)
 	rec := do(h, "POST", "/api/sessions/w9:p9/focus", "127.0.0.1:7465", "http://127.0.0.1:7465")
 	if rec.Code != http.StatusNotFound || len(r.called) != 0 {
 		t.Fatalf("code=%d called=%v", rec.Code, r.called)
@@ -142,7 +142,7 @@ func TestFocusUnknownPane(t *testing.T) {
 
 func TestFocusError(t *testing.T) {
 	r := &focusRecorder{err: errors.New("herdr down")}
-	h := New(sampleSource(), r.focus, port)
+	h := New(sampleSource(), r.focus, (&focusRecorder{}).focus, port)
 	rec := do(h, "POST", "/api/sessions/w2P:p1/focus", "localhost:7465", "http://localhost:7465")
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("code=%d", rec.Code)
@@ -151,7 +151,7 @@ func TestFocusError(t *testing.T) {
 
 func TestFocusRejectsForeignOrigin(t *testing.T) {
 	r := &focusRecorder{}
-	h := New(sampleSource(), r.focus, port)
+	h := New(sampleSource(), r.focus, (&focusRecorder{}).focus, port)
 	for _, origin := range []string{"https://evil.example", "", "http://127.0.0.1:9999"} {
 		rec := do(h, "POST", "/api/sessions/w2P:p1/focus", "127.0.0.1:7465", origin)
 		if rec.Code != http.StatusForbidden {
@@ -163,8 +163,50 @@ func TestFocusRejectsForeignOrigin(t *testing.T) {
 	}
 }
 
+func TestClose(t *testing.T) {
+	r := &focusRecorder{}
+	h := New(sampleSource(), (&focusRecorder{}).focus, r.focus, port)
+	rec := do(h, "POST", "/api/sessions/w2P:p2/close", "127.0.0.1:7465", "http://127.0.0.1:7465")
+	if rec.Code != http.StatusNoContent || len(r.called) != 1 || r.called[0] != "w2P:p2" {
+		t.Fatalf("code=%d called=%v", rec.Code, r.called)
+	}
+}
+
+// 直近のスナップショットにないペインは、Claude Code のセッションかどうかわからないので閉じない。
+func TestCloseUnknownPane(t *testing.T) {
+	r := &focusRecorder{}
+	h := New(sampleSource(), (&focusRecorder{}).focus, r.focus, port)
+	rec := do(h, "POST", "/api/sessions/w9:p9/close", "127.0.0.1:7465", "http://127.0.0.1:7465")
+	if rec.Code != http.StatusNotFound || len(r.called) != 0 {
+		t.Fatalf("code=%d called=%v", rec.Code, r.called)
+	}
+}
+
+func TestCloseError(t *testing.T) {
+	r := &focusRecorder{err: errors.New("herdr down")}
+	h := New(sampleSource(), (&focusRecorder{}).focus, r.focus, port)
+	rec := do(h, "POST", "/api/sessions/w2P:p1/close", "127.0.0.1:7465", "http://127.0.0.1:7465")
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("code=%d", rec.Code)
+	}
+}
+
+func TestCloseRejectsForeignOrigin(t *testing.T) {
+	r := &focusRecorder{}
+	h := New(sampleSource(), (&focusRecorder{}).focus, r.focus, port)
+	for _, origin := range []string{"https://evil.example", "", "http://127.0.0.1:9999"} {
+		rec := do(h, "POST", "/api/sessions/w2P:p1/close", "127.0.0.1:7465", origin)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("origin=%q code=%d", origin, rec.Code)
+		}
+	}
+	if len(r.called) != 0 {
+		t.Fatalf("close が呼ばれた: %v", r.called)
+	}
+}
+
 func TestRejectsForeignHost(t *testing.T) {
-	h := New(sampleSource(), (&focusRecorder{}).focus, port)
+	h := New(sampleSource(), (&focusRecorder{}).focus, (&focusRecorder{}).focus, port)
 	for _, host := range []string{"evil.example:7465", "127.0.0.1:9999"} {
 		if rec := do(h, "GET", "/api/sessions", host, ""); rec.Code != http.StatusForbidden {
 			t.Errorf("host=%q code=%d", host, rec.Code)
@@ -173,7 +215,7 @@ func TestRejectsForeignHost(t *testing.T) {
 }
 
 func TestServesIndex(t *testing.T) {
-	h := New(sampleSource(), (&focusRecorder{}).focus, port)
+	h := New(sampleSource(), (&focusRecorder{}).focus, (&focusRecorder{}).focus, port)
 	rec := do(h, "GET", "/", "127.0.0.1:7465", "")
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "<title>") {
 		t.Fatalf("code=%d body=%.100s", rec.Code, rec.Body)
@@ -181,7 +223,7 @@ func TestServesIndex(t *testing.T) {
 }
 
 func TestServesFavicon(t *testing.T) {
-	h := New(sampleSource(), (&focusRecorder{}).focus, port)
+	h := New(sampleSource(), (&focusRecorder{}).focus, (&focusRecorder{}).focus, port)
 	rec := do(h, "GET", "/favicon.svg", "127.0.0.1:7465", "")
 	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/svg+xml" {
 		t.Fatalf("code=%d type=%q", rec.Code, rec.Header().Get("Content-Type"))

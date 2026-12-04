@@ -39,6 +39,10 @@
       <path d="M8 12.6v2.6M12.4 12.6v2.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
       <path d="M15.6 2.4a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.8.7-.8 1.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="17.4" cy="7.2" r=".9" fill="currentColor"/>
     </symbol>
+    <!-- セッションを終了するボタンの × -->
+    <symbol id="i-x" viewBox="0 0 16 16">
+      <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    </symbol>
     <!-- workspace（牧草地）を表す牧場の柵。先のとがった杭 2 本と横木 2 本 -->
     <symbol id="ws-fence" viewBox="0 0 20 16">
       <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -90,6 +94,18 @@
 <div id="card" class="board"></div>
 <div id="list" class="listwrap" hidden></div>
 <div id="none" class="empty" hidden>選んだ状態のセッションはありません</div>
+
+<!-- セッションを終了する前の確認。終了すると herdr のペインごと閉じ、元に戻せない -->
+<dialog id="end" class="confirm" aria-labelledby="end-title">
+  <h2 id="end-title">このセッションを終了しますか？</h2>
+  <div class="target" id="end-target"></div>
+  <p class="note">herdr のペインを閉じます。終了したセッションは元に戻せません。</p>
+  <p class="warn" id="end-warn" hidden>Claude はまだ応答の途中です。終了すると作業は途中で止まります。</p>
+  <div class="acts">
+    <button type="button" class="btn" id="end-cancel" autofocus>やめる</button>
+    <button type="button" class="btn btn-danger" id="end-ok">終了する</button>
+  </div>
+</dialog>
 
 <script src="app.js"></script>
 </body>

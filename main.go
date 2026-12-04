@@ -66,7 +66,7 @@ func run(port int, interval time.Duration, open bool, terminal string) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: server.New(mon, focusAndActivate(client.Focus, terminal), port), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: server.New(mon, focusAndActivate(client.Focus, terminal), client.ClosePane, port), ReadHeaderTimeout: 5 * time.Second}
 
 	go mon.Run(ctx, interval)
 	go func() {

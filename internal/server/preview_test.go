@@ -68,12 +68,16 @@ func TestManualPreview(t *testing.T) {
 		t.Logf("focus %s", pane)
 		return nil
 	}
+	closePane := func(_ context.Context, pane string) error {
+		t.Logf("close %s", pane)
+		return nil
+	}
 	// 待ち受けに失敗したまま別のサーバーの画面を見ないよう、先に Listen してテストを止める。
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", previewPort))
 	if err != nil {
 		t.Fatalf("プレビューを待ち受けられません: %v", err)
 	}
-	srv := &http.Server{Handler: New(src, focus, previewPort)}
+	srv := &http.Server{Handler: New(src, focus, closePane, previewPort)}
 	go srv.Serve(ln)
 	t.Logf("プレビュー: http://127.0.0.1:%d/", previewPort)
 	time.Sleep(60 * time.Second)

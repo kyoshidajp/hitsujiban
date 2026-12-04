@@ -127,6 +127,23 @@ func TestFocusSendsTarget(t *testing.T) {
 	}
 }
 
+func TestClosePaneSendsPaneID(t *testing.T) {
+	s := newFakeServer(t, `{"id":"x","result":{"type":"ok"}}`)
+	c := NewSocketClient(s.path)
+
+	if err := c.ClosePane(ctx(t), "w2E:p5"); err != nil {
+		t.Fatal(err)
+	}
+	req := s.lastRequest(t)
+	if req["method"] != "pane.close" {
+		t.Fatalf("method = %v", req["method"])
+	}
+	params, _ := req["params"].(map[string]any)
+	if params["pane_id"] != "w2E:p5" {
+		t.Fatalf("params = %v", req["params"])
+	}
+}
+
 func TestErrorResponse(t *testing.T) {
 	s := newFakeServer(t, `{"id":"x","error":{"code":"not_found","message":"no pane"}}`)
 	c := NewSocketClient(s.path)

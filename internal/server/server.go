@@ -14,7 +14,8 @@ import (
 	"github.com/kyoshidajp/hitsujiban/web"
 )
 
-const focusTimeout = 3 * time.Second
+// paneTimeout はペインへの移動と、ペインを閉じる操作を待つ時間。
+const paneTimeout = 3 * time.Second
 
 // Source はスナップショットを返すもの（monitor.Monitor）。
 type Source interface {
@@ -24,6 +25,9 @@ type Source interface {
 
 // FocusFunc は herdr でペインに移動する。
 type FocusFunc func(ctx context.Context, paneID string) error
+
+// CloseFunc は herdr でペインを閉じる。
+type CloseFunc func(ctx context.Context, paneID string) error
 
 type prJSON struct {
 	Label string `json:"label"`
@@ -62,7 +66,7 @@ func timePtr(t time.Time) *time.Time {
 }
 
 // New はダッシュボードの handler を返す。port は Host と Origin の確認に使う。
-func New(src Source, focus FocusFunc, port int) http.Handler {
+func New(src Source, focus FocusFunc, closePane CloseFunc, port int) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/sessions", func(w http.ResponseWriter, r *http.Request) {
 		ws, at, pollErr := src.Snapshot()
@@ -89,21 +93,27 @@ func New(src Source, focus FocusFunc, port int) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		json.NewEncoder(w).Encode(body)
 	})
-	mux.HandleFunc("POST /api/sessions/{pane}/focus", func(w http.ResponseWriter, r *http.Request) {
-		pane := r.PathValue("pane")
-		if !src.HasPane(pane) {
-			http.Error(w, "unknown pane", http.StatusNotFound)
-			return
+	// paneAction は直近のスナップショットにあるペインにだけ do を実行する。
+	// スナップショットにないペインは Claude Code のセッションかどうかわからないので、触らない。
+	paneAction := func(name string, do func(ctx context.Context, paneID string) error) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			pane := r.PathValue("pane")
+			if !src.HasPane(pane) {
+				http.Error(w, "unknown pane", http.StatusNotFound)
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), paneTimeout)
+			defer cancel()
+			if err := do(ctx, pane); err != nil {
+				log.Printf("%s（%s）: %v", name, pane, err)
+				http.Error(w, "herdr failed", http.StatusBadGateway)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), focusTimeout)
-		defer cancel()
-		if err := focus(ctx, pane); err != nil {
-			log.Printf("ペインに移動できません（%s）: %v", pane, err)
-			http.Error(w, "focus failed", http.StatusBadGateway)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
+	}
+	mux.HandleFunc("POST /api/sessions/{pane}/focus", paneAction("ペインに移動できません", focus))
+	mux.HandleFunc("POST /api/sessions/{pane}/close", paneAction("ペインを閉じられません", closePane))
 	mux.Handle("GET /", http.FileServerFS(web.FS))
 
 	hosts := map[string]bool{fmt.Sprintf("127.0.0.1:%d", port): true, fmt.Sprintf("localhost:%d", port): true}
@@ -117,7 +127,7 @@ func New(src Source, focus FocusFunc, port int) http.Handler {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
-		// ほかのサイトからペインを動かされないよう、POST は自分の Origin だけを受け付ける。
+		// ほかのサイトからペインを動かしたり閉じたりされないよう、POST は自分の Origin だけを受け付ける。
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !origins[r.Header.Get("Origin")] {
 			http.Error(w, "forbidden origin", http.StatusForbidden)
 			return

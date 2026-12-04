@@ -146,3 +146,9 @@ func (c *SocketClient) Focus(ctx context.Context, paneID string) error {
 	_, err := c.call(ctx, "agent.focus", map[string]string{"target": paneID})
 	return err
 }
+
+// ClosePane はペインを閉じる。ペインで動いている Claude Code も一緒に終わる。
+func (c *SocketClient) ClosePane(ctx context.Context, paneID string) error {
+	_, err := c.call(ctx, "pane.close", map[string]string{"pane_id": paneID})
+	return err
+}

@@ -107,7 +107,7 @@ time{font-size:11px; color:var(--note); margin-right:6px; white-space:nowrap;}
   border-bottom:2px solid var(--rule); display:flex; justify-content:space-between; align-items:baseline; gap:8px;}
 .n{font-size:12px; color:var(--sub); font-weight:400;}
 /* 左の線は内側の影で描く。枠線を太くすると、その状態のカードだけ中身が右にずれる */
-.card{--bar:transparent; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:12px 14px 12px 17px; margin:0 0 10px; cursor:pointer;
+.card{--bar:transparent; position:relative; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:12px 14px 12px 17px; margin:0 0 10px; cursor:pointer;
   box-shadow:inset 4px 0 0 var(--bar); transition:border-color .12s, box-shadow .12s;}
 .card:hover{border-color:var(--rule); box-shadow:inset 4px 0 0 var(--bar), 0 0 0 3px var(--ring);}
 .card:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
@@ -121,6 +121,32 @@ time{font-size:11px; color:var(--note); margin-right:6px; white-space:nowrap;}
 .card .now{margin:0 0 8px; font-size:13px; line-height:1.7; color:var(--ink);}
 .lbl{display:block; font-size:11px; color:var(--note); letter-spacing:.04em; margin-bottom:1px;}
 .card .meta{font-size:12px; color:var(--note);}
+
+/* セッションを終了するボタン。カードでは右上に薄く置き、ホバーかフォーカスで濃くする */
+.end{display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; padding:0; border:0; border-radius:6px;
+  background:none; color:var(--sub); opacity:.45; cursor:pointer;}
+.card .end{position:absolute; top:8px; right:8px;}
+.card:hover .end, tr.row:hover .end, .end:focus-visible{opacity:1;}
+.end:hover{background:var(--wait-bg); color:var(--wait-ink);}
+.end:focus-visible{outline:2px solid var(--accent); outline-offset:1px;}
+td.act{width:1%; padding:5px 6px; white-space:nowrap;}
+
+/* 終了の確認ダイアログ */
+dialog.confirm{max-width:420px; padding:20px 22px 16px; border:1px solid var(--line); border-radius:10px;
+  background:var(--surface); color:var(--ink); box-shadow:0 12px 40px rgba(0,0,0,.25);}
+dialog.confirm::backdrop{background:rgba(18,25,27,.45);}
+dialog.confirm h2{margin:0 0 8px; font-size:16px; line-height:1.5;}
+dialog.confirm .target{margin:0 0 10px; padding:6px 10px; background:var(--soft); border-left:3px solid var(--line); font-size:13px; font-weight:700;}
+dialog.confirm .target .badge{margin-right:6px;}
+dialog.confirm .note{margin:0 0 10px; font-size:12px; color:var(--note);}
+dialog.confirm .warn{margin:0 0 12px; padding:6px 10px; border-radius:6px; background:var(--unk-bg); color:var(--unk-ink); font-size:12px;}
+dialog.confirm .acts{display:flex; justify-content:flex-end; gap:8px;}
+.btn{font:inherit; font-size:13px; padding:5px 14px; border:1px solid var(--rule); border-radius:6px; background:var(--surface); color:var(--ink); cursor:pointer;}
+.btn:hover{background:var(--soft);}
+.btn:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+.btn-danger{background:var(--wait-ink); border-color:var(--wait-ink); color:var(--on-fill); font-weight:700;}
+.btn-danger:hover{background:var(--wait-ink); filter:brightness(1.08);}
+.btn:disabled{opacity:.6; cursor:wait;}
 
 /* 一覧表示 */
 /* 幅が狭いときは列を縮めずに横へスクロールさせる。縮めると見出しが 1〜2 文字ごとに折り返す */
